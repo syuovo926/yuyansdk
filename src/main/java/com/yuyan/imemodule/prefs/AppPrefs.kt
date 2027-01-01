@@ -340,6 +340,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val clipboardFloatingEnter = switch(
             R.string.clipboard_floating_enter, "clipboard_floating_enter", true, R.string.clipboard_floating_enter_summary
         )
+        init { category(R.string.verification_category) }
+        val notificationSuggestions = switch(
+            R.string.verification_suggestions, "verification_suggestions", false, R.string.verification_suggestions_summary
+        )
+        val verificationAutoFill = switch(
+            R.string.verification_auto_fill, "verification_auto_fill", false, R.string.verification_auto_fill_summary
+        ) { notificationSuggestions.getValue() }
     }
 
     private val providers = mutableListOf<ManagedPreferenceProvider>()

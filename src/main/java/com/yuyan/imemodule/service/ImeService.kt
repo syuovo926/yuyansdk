@@ -48,6 +48,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import splitties.bitflags.hasFlag
 
 /**
@@ -90,16 +91,59 @@ class ImeService : InputMethodService() {
                     && (KeyboardManager.instance.currentContainer as ClipBoardContainer).getMenuMode() == SkbMenuMode.ClipBoard ){
                     (KeyboardManager.instance.currentContainer as ClipBoardContainer).showClipBoardView(SkbMenuMode.ClipBoard)
                 } else {
-                    mInputView?.showSymbols(arrayOf(value))
+                    refreshQuickSuggestions(allowAutoFill = false)
                 }
             }
         }
     }
+    private val quickPreferenceListener = ManagedPreference.OnChangeListener<Boolean> { key, value ->
+        if (key == "verification_suggestions" && value) VerificationNotificationService.requestConnection(this)
+        refreshQuickSuggestions(allowAutoFill = false)
+    }
+    private val quickPreferences get() = getInstance().clipboard.run {
+        listOf(notificationSuggestions, verificationAutoFill, clipboardSuggestion, clipboardListening)
+    }
+
+    fun refreshQuickSuggestions(
+        items: List<QuickSuggestions.Item> = QuickSuggestions.items.value,
+        allowAutoFill: Boolean = true,
+    ) {
+        val prefs = getInstance().clipboard
+        val visible = if (mInputView?.localInputConnection != null) emptyList() else items.filter {
+            if (it.kind == QuickSuggestions.Kind.Code && it.fromNotification) prefs.notificationSuggestions.getValue()
+            else prefs.clipboardListening.getValue() && prefs.clipboardSuggestion.getValue()
+        }
+        mInputView?.mSkbCandidatesBarView?.setQuickSuggestions(visible, ::pickQuickSuggestion, QuickSuggestions::dismiss)
+        if (!allowAutoFill || !prefs.verificationAutoFill.getValue() || !prefs.notificationSuggestions.getValue()) return
+        val item = visible.firstOrNull { it.kind == QuickSuggestions.Kind.Code && it.fromNotification } ?: return
+        if (!VerificationCodeOrder.canAutoFill(item.receivedAt, item.allowAutoFill, System.currentTimeMillis())) return
+        if (!QuickSuggestions.isCurrent(item) || !isSoftKeyboard || !isInputViewShown || mInputView?.localInputConnection != null) return
+        if (!DecodingInfo.isCandidatesEmpty && !DecodingInfo.isAssociate) return
+        val editor = currentInputEditorInfo ?: return
+        if (!OtpParser.isVerificationField(editor.hintText, editor.fieldName) &&
+            !OtpAccessibilityService.isVerificationField(editor.packageName?.toString())
+        ) return
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(1, 0) ?: return
+        val after = connection.getTextAfterCursor(1, 0) ?: return
+        if (before.isNotEmpty() || after.isNotEmpty() || connection.getSelectedText(0)?.isNotEmpty() == true) return
+        if (connection.commitText(item.text, 1)) QuickSuggestions.consume(item)
+    }
+
+    private fun pickQuickSuggestion(item: QuickSuggestions.Item) {
+        if (!isInputViewShown || mInputView?.localInputConnection != null || !QuickSuggestions.isCurrent(item)) return
+        if (currentInputConnection == null) return
+        mInputView?.commitExternalText(item.text) ?: return
+        QuickSuggestions.consume(item)
+    }
     override fun onCreate() {
         super.onCreate()
+        if (getInstance().clipboard.notificationSuggestions.getValue()) VerificationNotificationService.requestConnection(this)
         InputModeSwitcher.reset()
         addOnChangedListener(onThemeChangeListener)
         clipboardUpdateContent.registerOnChangeListener(clipboardUpdateContentListener)
+        quickPreferences.forEach { it.registerOnChangeListener(quickPreferenceListener) }
+        serviceScope.launch { QuickSuggestions.items.collect { refreshQuickSuggestions(it) } }
         DecodingInfo.candidatesLiveData.observeForever(hardwareCandidatesObserver)
         suppressDefaultFocusHighlight()
     }
@@ -201,6 +245,8 @@ class ImeService : InputMethodService() {
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
         if (isSoftKeyboard)mInputView?.onStartInputView(editorInfo, restarting)
         super.onStartInputView(editorInfo, restarting)
+        ClipboardHelper.refreshSuggestion()
+        mInputView?.post { refreshQuickSuggestions() }
     }
 
     /**
@@ -225,6 +271,7 @@ class ImeService : InputMethodService() {
         super.onDestroy()
         removeOnChangedListener(onThemeChangeListener)
         clipboardUpdateContent.unregisterOnChangeListener(clipboardUpdateContentListener)
+        quickPreferences.forEach { it.unregisterOnChangeListener(quickPreferenceListener) }
         DecodingInfo.candidatesLiveData.removeObserver(hardwareCandidatesObserver)
         serviceScope.cancel()
         // 单例持有整棵输入视图树与本 Service，不解除引用则进程常驻期间无法回收
@@ -366,6 +413,7 @@ class ImeService : InputMethodService() {
     override fun onWindowShown() {
         if (isSoftKeyboard) mInputView?.onWindowShown()
         super.onWindowShown()
+        mInputView?.post { refreshQuickSuggestions() }
         if (isSoftKeyboard) {
             com.yuyan.imemodule.data.transfer.TransferCoordinator.onKeyboardShown(this)
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({

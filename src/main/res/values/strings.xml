@@ -1,7 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <resources>
     <string name="ime_yuyan_name">语燕SelfOpt</string>
-    <string name="ime_yuyan_name_debug">语燕SelfOpt</string>
+    <string name="ime_yuyan_name_debug">语燕增强版（验证）</string>
+    <string name="verification_category">验证码</string>
+    <string name="verification_suggestions">候选栏显示短信验证码</string>
+    <string name="verification_suggestions_summary">开启通知访问后，只在本机识别短信应用的新验证码通知，不保存短信正文</string>
+    <string name="verification_auto_fill">自动填入验证码</string>
+    <string name="verification_auto_fill_summary">仅自动填入30秒内新收到的验证码，输入框须为空且键盘已打开；未提供提示的自定义控件可在下方开启可选的验证码输入框识别</string>
+    <string name="verification_notification_access">验证码通知访问权限</string>
+    <string name="verification_access_enabled">已开启，可返回键盘接收验证码</string>
+    <string name="verification_access_disabled">点击开启系统通知访问权限</string>
+    <string name="verification_accessibility_access">验证码输入框识别（可选）</string>
+    <string name="verification_accessibility_enabled">已开启，可通用识别未提供提示的验证码控件</string>
+    <string name="verification_accessibility_disabled">点击开启无障碍识别；只读取当前焦点控件和同页验证码提示，不保存、不上传</string>
+    <string name="verification_accessibility_description">仅当输入法需要判断验证码输入框时，读取当前窗口焦点控件及同页验证码提示；不保存、不上传输入内容，也不执行手势操作。</string>
+    <string name="verification_code_label">验证码 %1$s</string>
+    <string name="quick_clipboard_label">刚复制：%1$s</string>
+    <string name="quick_suggestions_dismiss">关闭本次推荐</string>
     <!--设置页面-->
     <string name="setting_ime_sdk">输入法设置</string>
     <string name="setting_ime_input">输入设置</string>
@@ -113,6 +128,8 @@
     <string name="version">版本</string>
     <string name="build_git_hash">构建哈希</string>
     <string name="build_time">构建时间</string>
+    <string name="new_features">新增功能</string>
+    <string name="new_features_summary">候选栏显示验证码和刚复制的内容，支持验证码自动填充；修复旧验证码覆盖最新验证码的问题；可选无障碍节点识别可适配未提供提示的自定义验证码控件。</string>
     <string name="check_update">检查更新</string>
     <string name="check_update_summary">从 GitHub Release 获取最新正式版</string>
     <string name="check_update_loading">正在检查更新</string>

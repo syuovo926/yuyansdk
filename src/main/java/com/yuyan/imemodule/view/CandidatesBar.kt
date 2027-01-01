@@ -31,6 +31,8 @@ import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.service.DecodingInfo
+import com.yuyan.imemodule.service.QuickSuggestions
+import android.text.TextUtils
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.keyboard.container.CandidatesContainer
@@ -67,6 +69,13 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
     private var isBarMenuDragging = false
     private var barMenuOrderChanged = false
     private var handwritingMessage: String? = null
+    private var quickItems = emptyList<QuickSuggestions.Item>()
+    private var onQuickPick: ((QuickSuggestions.Item) -> Unit)? = null
+    private var onQuickDismiss: (() -> Unit)? = null
+    private val quickContainer = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+    }
     private val handwritingStatus = TextView(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(16), 0, dp(16), 0)
@@ -82,6 +91,47 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         handwritingStatus.text = message
     }
 
+    fun setQuickSuggestions(
+        items: List<QuickSuggestions.Item>,
+        onPick: (QuickSuggestions.Item) -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        onQuickPick = onPick
+        onQuickDismiss = onDismiss
+        if (quickItems == items) return
+        quickItems = items
+        quickContainer.removeAllViews()
+        quickContainer.addView(ImageView(context).apply {
+            setImageResource(R.drawable.sdk_level_candidates_menu_left)
+            drawable.setTint(menuIconTint())
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            contentDescription = context.getString(R.string.setting_ime_sdk)
+            setOnClickListener { mCvListener.onClickMenu(SkbMenuMode.SettingsMenu) }
+        }, LinearLayout.LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
+        for (item in items) {
+            quickContainer.addView(TextView(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                textSize = 16f
+                setPadding(dp(8), 0, dp(8), 0)
+                setTextColor(menuIconTint())
+                text = if (item.kind == QuickSuggestions.Kind.Code) context.getString(R.string.verification_code_label, item.text)
+                    else context.getString(R.string.quick_clipboard_label, item.text.take(80).replace('\n', ' '))
+                setOnClickListener { onQuickPick?.invoke(item) }
+            }, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        }
+        quickContainer.addView(TextView(context).apply {
+            text = "×"
+            gravity = Gravity.CENTER
+            textSize = 22f
+            setTextColor(menuIconTint())
+            contentDescription = context.getString(R.string.quick_suggestions_dismiss)
+            setOnClickListener { onQuickDismiss?.invoke() }
+        }, LinearLayout.LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
+        if (::mCandidatesAdapter.isInitialized && ::mCandidatesMenuAdapter.isInitialized) showCandidates()
+    }
+
     fun initialize(cvListener: CandidateViewListener) {
         mCvListener = cvListener
         // 工具栏高度独立于按键区，动态按键间距不能挤占工具栏的可用高度。
@@ -89,6 +139,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         initMenuView()
         initCandidateView()
         if (handwritingStatus.parent == null) addView(handwritingStatus, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        if (quickContainer.parent == null) addView(quickContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     // 初始化候选词界面
@@ -345,6 +396,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         } else if (container is ClipBoardContainer) {
             showViewVisibility(mCandidatesMenuContainer)
             mCandidatesMenuAdapter.items = candidateToolbarItems(barItems, container.getMenuMode())
+        } else if (container is InputBaseContainer && quickItems.isNotEmpty() && (DecodingInfo.isCandidatesEmpty || DecodingInfo.isAssociate)) {
+            showViewVisibility(quickContainer)
         } else if (DecodingInfo.isCandidatesEmpty) {
             mRightArrowBtn.drawable.setLevel(0)
             showViewVisibility(mCandidatesMenuContainer)
@@ -422,6 +475,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         mCandidatesMenuContainer.visibility = if (candidatesContainer === mCandidatesMenuContainer) VISIBLE else GONE
         mCandidatesDataContainer.visibility = if (candidatesContainer === mCandidatesDataContainer) VISIBLE else GONE
         handwritingStatus.visibility = if (candidatesContainer === handwritingStatus) VISIBLE else GONE
+        quickContainer.visibility = if (candidatesContainer === quickContainer) VISIBLE else GONE
     }
 
     // 刷新主题
@@ -429,6 +483,12 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         initMenuView()
         initCandidateView()
         handwritingStatus.setTextColor(textColor)
+        for (index in 0 until quickContainer.childCount) {
+            when (val child = quickContainer.getChildAt(index)) {
+                is TextView -> child.setTextColor(menuIconTint())
+                is ImageView -> child.drawable?.setTint(menuIconTint())
+            }
+        }
         mIvMenuSetting.setImageResource(R.drawable.sdk_level_candidates_menu_left)
         mRightArrowBtn.drawable.setTint(textColor)
         mMenuRightArrowBtn.drawable.setTint(textColor)

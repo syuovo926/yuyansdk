@@ -98,6 +98,7 @@ class AboutFragment : CsPreferenceFragment() {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                 }
                 addPreference(R.string.build_time, BuildConfig.AppBuildTime)
+                addPreference(R.string.new_features, R.string.new_features_summary)
 
             }
 

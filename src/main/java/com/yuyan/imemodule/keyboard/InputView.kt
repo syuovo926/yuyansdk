@@ -243,7 +243,6 @@ class InputView(context: Context, private val service: ImeService) : LifecycleRe
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
         terminalInput.paste(text)
     }
-    private val clipboardItemTimeout = appPrefs.clipboard.clipboardItemTimeout.getValue()
     private var chinesePrediction = true
     var isAddPhrases = false
         private set
@@ -1199,6 +1198,7 @@ class InputView(context: Context, private val service: ImeService) : LifecycleRe
     }
 
     fun updateCandidateBar() {
+        service.refreshQuickSuggestions(allowAutoFill = false)
         if (::auxiliaryPanel.isInitialized) auxiliaryPanel.refresh()
         if (isClipboardSearchActive) auxiliaryPanel.visibility = GONE
         updateComposingBubble()
@@ -1512,18 +1512,6 @@ class InputView(context: Context, private val service: ImeService) : LifecycleRe
         InputModeSwitcher.requestInputWithSkb(editorInfo)
         if (!restarting) {
             resetToIdleState()
-            val clipboard = appPrefs.clipboard
-            if (clipboard.clipboardSuggestion.getValue()) {
-                val internal = appPrefs.internal
-                val lastTime = internal.clipboardUpdateTime.getValue()
-                if (System.currentTimeMillis() - lastTime <= clipboardItemTimeout * 1000) {
-                    val content = internal.clipboardUpdateContent.getValue()
-                    if (content.isNotBlank()) {
-                        showSymbols(arrayOf(content))
-                        internal.clipboardUpdateTime.setValue(0L)
-                    }
-                }
-            }
         }
         auxiliaryPanel.onStartInput(restarting)
     }
